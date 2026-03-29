@@ -55,13 +55,8 @@ class LayerNorm(nn.Module):
         self.elementwise_affine = elementwise_affine
 
         if self.elementwise_affine:
-            # TODO: Create learnable scale parameter (gamma) initialized to ones
-            # Hint: Use nn.Parameter(torch.ones(normalized_shape))
-            self.weight = None  # STUDENT TODO
-
-            # TODO: Create learnable shift parameter (beta) initialized to zeros
-            # Hint: Use nn.Parameter(torch.zeros(normalized_shape))
-            self.bias = None  # STUDENT TODO
+            self.weight = nn.Parameter(torch.ones(normalized_shape))
+            self.bias = nn.Parameter(torch.zeros(normalized_shape))
         else:
             self.register_parameter("weight", None)
             self.register_parameter("bias", None)
@@ -76,24 +71,12 @@ class LayerNorm(nn.Module):
         Returns:
             Normalized tensor of the same shape as input
         """
-        # TODO: Compute mean across the last dimension (feature dimension)
-        # Hint: Use torch.mean(x, dim=-1, keepdim=True)
-        # keepdim=True preserves the dimension for broadcasting
-        mean = None  # STUDENT TODO
+        mean = torch.mean(x, dim=-1, keepdim=True)
+        var = torch.var(x, dim=-1, keepdim=True, unbiased=False)
+        x_norm = (x - mean) / torch.sqrt(var + self.eps)
 
-        # TODO: Compute variance across the last dimension
-        # Hint: Use torch.var(x, dim=-1, keepdim=True, unbiased=False)
-        # unbiased=False uses N instead of N-1 in the denominator
-        var = None  # STUDENT TODO
-
-        # TODO: Normalize: (x - mean) / sqrt(var + eps)
-        # Hint: Use torch.sqrt() or var.sqrt(), and add self.eps for stability
-        x_norm = None  # STUDENT TODO
-
-        # TODO: Apply affine transformation if enabled
-        # Formula: x_norm * gamma + beta
         if self.elementwise_affine:
-            x_norm = None  # STUDENT TODO
+            x_norm = x_norm * self.weight + self.bias
 
         return x_norm
 
@@ -137,9 +120,7 @@ class RMSNorm(nn.Module):
         self.eps = eps
         self.normalized_shape = normalized_shape
 
-        # TODO: Create learnable scale parameter (gamma) initialized to ones
-        # Hint: Use nn.Parameter(torch.ones(normalized_shape))
-        self.weight = None  # STUDENT TODO
+        self.weight = nn.Parameter(torch.ones(normalized_shape))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -151,21 +132,9 @@ class RMSNorm(nn.Module):
         Returns:
             Normalized tensor of the same shape as input
         """
-        # TODO: Compute RMS (Root Mean Square)
-        # Formula: RMS = sqrt(mean(x^2) + eps)
-        # Step 1: Square the input
-        # Step 2: Compute mean across the last dimension (keepdim=True)
-        # Step 3: Add eps and take square root
-        # Hint: Use torch.mean() and torch.sqrt() or .rsqrt() for 1/sqrt
-        rms = None  # STUDENT TODO
-
-        # TODO: Normalize by RMS
-        # Formula: x / RMS
-        x_norm = None  # STUDENT TODO
-
-        # TODO: Apply scale parameter
-        # Formula: x_norm * gamma
-        x_norm = None  # STUDENT TODO
+        rms = torch.sqrt(torch.mean(x.pow(2), dim=-1, keepdim=True) + self.eps)
+        x_norm = x / rms
+        x_norm = x_norm * self.weight
 
         return x_norm
 
@@ -197,12 +166,10 @@ class PreNorm(nn.Module):
 
     def __init__(self, dim: int, fn: nn.Module, norm_type: str = "layernorm"):
         super().__init__()
-        # TODO: Create normalization layer based on norm_type
-        # Hint: Use LayerNorm(dim) if norm_type == "layernorm", else RMSNorm(dim)
         if norm_type == "layernorm":
-            self.norm = None  # STUDENT TODO
+            self.norm = LayerNorm(dim)
         elif norm_type == "rmsnorm":
-            self.norm = None  # STUDENT TODO
+            self.norm = RMSNorm(dim)
         else:
             raise ValueError(f"Unknown norm_type: {norm_type}")
 
@@ -219,10 +186,7 @@ class PreNorm(nn.Module):
         Returns:
             Output tensor after applying norm -> sub-layer -> residual
         """
-        # TODO: Apply normalization before the sub-layer
-        # Formula: x + fn(norm(x))
-        # Hint: self.norm(x) normalizes, self.fn() applies the sub-layer
-        return None  # STUDENT TODO
+        return x + self.fn(self.norm(x), **kwargs)
 
 
 class PostNorm(nn.Module):
@@ -248,11 +212,10 @@ class PostNorm(nn.Module):
 
     def __init__(self, dim: int, fn: nn.Module, norm_type: str = "layernorm"):
         super().__init__()
-        # TODO: Create normalization layer based on norm_type
         if norm_type == "layernorm":
-            self.norm = None  # STUDENT TODO
+            self.norm = LayerNorm(dim)
         elif norm_type == "rmsnorm":
-            self.norm = None  # STUDENT TODO
+            self.norm = RMSNorm(dim)
         else:
             raise ValueError(f"Unknown norm_type: {norm_type}")
 
@@ -269,10 +232,7 @@ class PostNorm(nn.Module):
         Returns:
             Output tensor after applying sub-layer -> residual -> norm
         """
-        # TODO: Apply normalization after the sub-layer
-        # Formula: norm(x + fn(x))
-        # Hint: self.fn(x) applies the sub-layer, then add x, then normalize
-        return None  # STUDENT TODO
+        return self.norm(x + self.fn(x, **kwargs))
 
 
 # Comparison utility

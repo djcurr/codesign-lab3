@@ -62,31 +62,15 @@ class ScaledDotProductAttention(nn.Module):
             output: Attention output of shape (batch_size, num_heads, seq_len_q, head_dim)
             attention_weights: Attention weights of shape (batch_size, num_heads, seq_len_q, seq_len_k)
         """
-        # TODO: Get the dimension of the key vectors (head_dim)
-        # Hint: Use query.size(-1) or key.size(-1)
-        d_k = None  # STUDENT TODO
+        d_k = query.size(-1)
+        scores = torch.matmul(query, key.transpose(-2, -1)) / math.sqrt(d_k)
 
-        # TODO: Compute attention scores
-        # Formula: scores = (Q @ K^T) / sqrt(d_k)
-        # Hint: Use torch.matmul() and transpose the last two dimensions of key
-        scores = None  # STUDENT TODO
-
-        # TODO: Apply mask if provided
-        # Hint: Use scores.masked_fill(mask == 0, float('-inf'))
-        # This sets masked positions to -inf so they become 0 after softmax
         if mask is not None:
-            pass  # STUDENT TODO
+            scores = scores.masked_fill(mask == 0, torch.finfo(scores.dtype).min)
 
-        # TODO: Apply softmax to get attention weights
-        # Hint: Apply softmax along the last dimension (dim=-1)
-        attention_weights = None  # STUDENT TODO
-
-        # TODO: Apply dropout to attention weights
-        attention_weights = None  # STUDENT TODO
-
-        # TODO: Compute the weighted sum of values
-        # Formula: output = attention_weights @ V
-        output = None  # STUDENT TODO
+        attention_weights = F.softmax(scores, dim=-1)
+        attention_weights = self.dropout(attention_weights)
+        output = torch.matmul(attention_weights, value)
 
         return output, attention_weights
 
@@ -119,16 +103,10 @@ class MultiHeadAttention(nn.Module):
         self.num_heads = num_heads
         self.head_dim = d_model // num_heads
 
-        # Linear projections for Q, K, V
-        # TODO: Create linear layers for query, key, and value projections
-        # Each should project from d_model to d_model dimensions
-        self.q_proj = None  # STUDENT TODO
-        self.k_proj = None  # STUDENT TODO
-        self.v_proj = None  # STUDENT TODO
-
-        # Output projection
-        # TODO: Create a linear layer to project concatenated heads back to d_model
-        self.out_proj = None  # STUDENT TODO
+        self.q_proj = nn.Linear(d_model, d_model)
+        self.k_proj = nn.Linear(d_model, d_model)
+        self.v_proj = nn.Linear(d_model, d_model)
+        self.out_proj = nn.Linear(d_model, d_model)
 
         # Attention mechanism
         self.attention = ScaledDotProductAttention(dropout)
@@ -145,17 +123,9 @@ class MultiHeadAttention(nn.Module):
         Returns:
             Tensor of shape (batch_size, num_heads, seq_len, head_dim)
         """
-        batch_size, seq_len, d_model = x.size()
-
-        # TODO: Reshape x to (batch_size, seq_len, num_heads, head_dim)
-        # Hint: Use x.view()
-        x = None  # STUDENT TODO
-
-        # TODO: Transpose to (batch_size, num_heads, seq_len, head_dim)
-        # Hint: Use x.transpose(1, 2)
-        x = None  # STUDENT TODO
-
-        return x
+        batch_size, seq_len, _ = x.size()
+        x = x.view(batch_size, seq_len, self.num_heads, self.head_dim)
+        return x.transpose(1, 2)
 
     def _combine_heads(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -167,16 +137,9 @@ class MultiHeadAttention(nn.Module):
         Returns:
             Tensor of shape (batch_size, seq_len, d_model)
         """
-        batch_size, num_heads, seq_len, head_dim = x.size()
-
-        # TODO: Transpose to (batch_size, seq_len, num_heads, head_dim)
-        x = None  # STUDENT TODO
-
-        # TODO: Reshape to (batch_size, seq_len, d_model)
-        # Hint: Use x.contiguous().view()
-        x = None  # STUDENT TODO
-
-        return x
+        batch_size, _, seq_len, _ = x.size()
+        x = x.transpose(1, 2)
+        return x.contiguous().view(batch_size, seq_len, self.d_model)
 
     def forward(
         self,
@@ -198,31 +161,13 @@ class MultiHeadAttention(nn.Module):
             output: Attention output of shape (batch_size, seq_len_q, d_model)
             attention_weights: Attention weights of shape (batch_size, num_heads, seq_len_q, seq_len_k)
         """
-        batch_size = query.size(0)
+        Q = self._split_heads(self.q_proj(query))
+        K = self._split_heads(self.k_proj(key))
+        V = self._split_heads(self.v_proj(value))
 
-        # TODO: Project query, key, and value
-        # Hint: Apply self.q_proj, self.k_proj, self.v_proj
-        Q = None  # STUDENT TODO
-        K = None  # STUDENT TODO
-        V = None  # STUDENT TODO
-
-        # TODO: Split into multiple heads
-        # Hint: Use self._split_heads()
-        Q = None  # STUDENT TODO
-        K = None  # STUDENT TODO
-        V = None  # STUDENT TODO
-
-        # TODO: Apply attention
-        # Hint: Use self.attention()
-        attn_output, attention_weights = None, None  # STUDENT TODO
-
-        # TODO: Combine heads
-        # Hint: Use self._combine_heads()
-        attn_output = None  # STUDENT TODO
-
-        # TODO: Apply output projection
-        # Hint: Use self.out_proj()
-        output = None  # STUDENT TODO
+        attn_output, attention_weights = self.attention(Q, K, V, mask=mask)
+        attn_output = self._combine_heads(attn_output)
+        output = self.out_proj(attn_output)
 
         return output, attention_weights
 
@@ -267,19 +212,10 @@ class GroupedQueryAttention(nn.Module):
         self.head_dim = d_model // num_heads
         self.num_queries_per_kv = num_heads // num_kv_heads
 
-        # Linear projections
-        # TODO: Create query projection (d_model -> d_model)
-        self.q_proj = None  # STUDENT TODO
-
-        # TODO: Create key projection (d_model -> num_kv_heads * head_dim)
-        # Note: KV heads have reduced dimension compared to query heads
-        self.k_proj = None  # STUDENT TODO
-
-        # TODO: Create value projection (d_model -> num_kv_heads * head_dim)
-        self.v_proj = None  # STUDENT TODO
-
-        # TODO: Create output projection
-        self.out_proj = None  # STUDENT TODO
+        self.q_proj = nn.Linear(d_model, d_model)
+        self.k_proj = nn.Linear(d_model, num_kv_heads * self.head_dim)
+        self.v_proj = nn.Linear(d_model, num_kv_heads * self.head_dim)
+        self.out_proj = nn.Linear(d_model, d_model)
 
         self.attention = ScaledDotProductAttention(dropout)
         self.dropout = nn.Dropout(dropout)
@@ -318,16 +254,14 @@ class GroupedQueryAttention(nn.Module):
         if self.num_queries_per_kv == 1:
             return x
 
-        # TODO: Repeat each KV head num_queries_per_kv times
-        # Hint: Use x.unsqueeze(2) to add a dimension, then repeat_interleave
-        # Shape progression:
-        # (batch, num_kv_heads, seq_len, head_dim)
-        # -> (batch, num_kv_heads, 1, seq_len, head_dim)
-        # -> (batch, num_kv_heads, num_queries_per_kv, seq_len, head_dim)
-        # -> (batch, num_heads, seq_len, head_dim)
-        x = None  # STUDENT TODO
-
-        return x
+        x = x.unsqueeze(2).expand(
+            batch_size,
+            num_kv_heads,
+            self.num_queries_per_kv,
+            seq_len,
+            head_dim,
+        )
+        return x.reshape(batch_size, self.num_heads, seq_len, head_dim)
 
     def _combine_heads(self, x: torch.Tensor) -> torch.Tensor:
         """Combine heads back into a single dimension."""
@@ -356,28 +290,20 @@ class GroupedQueryAttention(nn.Module):
             output: Attention output of shape (batch_size, seq_len_q, d_model)
             attention_weights: Attention weights
         """
-        # TODO: Project query, key, and value
-        Q = None  # STUDENT TODO
-        K = None  # STUDENT TODO
-        V = None  # STUDENT TODO
+        Q = self.q_proj(query)
+        K = self.k_proj(key)
+        V = self.v_proj(value)
 
-        # TODO: Split into heads
-        # Note: Q has num_heads, but K and V have num_kv_heads
-        Q = None  # STUDENT TODO (use self.num_heads)
-        K = None  # STUDENT TODO (use self.num_kv_heads)
-        V = None  # STUDENT TODO (use self.num_kv_heads)
+        Q = self._split_heads(Q, self.num_heads)
+        K = self._split_heads(K, self.num_kv_heads)
+        V = self._split_heads(V, self.num_kv_heads)
 
-        # TODO: Repeat K and V to match the number of query heads
-        # Hint: Use self._repeat_kv()
-        K = None  # STUDENT TODO
-        V = None  # STUDENT TODO
+        K = self._repeat_kv(K)
+        V = self._repeat_kv(V)
 
-        # TODO: Apply attention (same as MHA after repeating KV)
-        attn_output, attention_weights = None, None  # STUDENT TODO
-
-        # TODO: Combine heads and apply output projection
-        attn_output = None  # STUDENT TODO
-        output = None  # STUDENT TODO
+        attn_output, attention_weights = self.attention(Q, K, V, mask=mask)
+        attn_output = self._combine_heads(attn_output)
+        output = self.out_proj(attn_output)
 
         return output, attention_weights
 
@@ -396,14 +322,8 @@ def create_causal_mask(seq_len: int, device: torch.device) -> torch.Tensor:
     Returns:
         Mask tensor of shape (1, 1, seq_len, seq_len) with 1s in lower triangle and 0s above
     """
-    # TODO: Create a lower triangular matrix of ones
-    # Hint: Use torch.tril(torch.ones(...))
-    mask = None  # STUDENT TODO
-
-    # TODO: Reshape to (1, 1, seq_len, seq_len) for broadcasting
-    mask = None  # STUDENT TODO
-
-    return mask
+    mask = torch.tril(torch.ones(seq_len, seq_len, device=device))
+    return mask.unsqueeze(0).unsqueeze(0)
 
 
 # Helper function to create padding mask
@@ -418,11 +338,5 @@ def create_padding_mask(seq: torch.Tensor, pad_idx: int = 0) -> torch.Tensor:
     Returns:
         Mask tensor of shape (batch_size, 1, 1, seq_len) with 1s for real tokens and 0s for padding
     """
-    # TODO: Create mask where padding tokens are 0 and real tokens are 1
-    # Hint: Use (seq != pad_idx)
-    mask = None  # STUDENT TODO
-
-    # TODO: Reshape to (batch_size, 1, 1, seq_len) for broadcasting
-    mask = None  # STUDENT TODO
-
-    return mask
+    mask = (seq != pad_idx).to(torch.float32)
+    return mask.unsqueeze(1).unsqueeze(2)

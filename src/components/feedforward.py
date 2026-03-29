@@ -51,16 +51,9 @@ class PositionWiseFeedForward(nn.Module):
     ):
         super().__init__()
 
-        # TODO: Create first linear layer (d_model -> d_ff)
-        # Hint: Use nn.Linear(d_model, d_ff)
-        self.linear1 = None  # STUDENT TODO
-
-        # TODO: Create second linear layer (d_ff -> d_model)
-        self.linear2 = None  # STUDENT TODO
-
-        # TODO: Get activation function
-        # Hint: Use get_activation(activation)
-        self.activation = None  # STUDENT TODO
+        self.linear1 = nn.Linear(d_model, d_ff)
+        self.linear2 = nn.Linear(d_ff, d_model)
+        self.activation = torch.sigmoid if activation == "sigmoid" else get_activation(activation)
 
         self.dropout = nn.Dropout(dropout)
 
@@ -74,14 +67,10 @@ class PositionWiseFeedForward(nn.Module):
         Returns:
             Output tensor of shape (batch_size, seq_len, d_model)
         """
-        # TODO: Apply FFN: linear1 -> activation -> dropout -> linear2
-        # Hint: Chain the operations: self.linear1(x), self.activation(...), etc.
-        x = None  # STUDENT TODO (apply linear1)
-        x = None  # STUDENT TODO (apply activation)
-        x = None  # STUDENT TODO (apply dropout)
-        x = None  # STUDENT TODO (apply linear2)
-
-        return x
+        x = self.linear1(x)
+        x = self.activation(x)
+        x = self.dropout(x)
+        return self.linear2(x)
 
 
 class GLUFeedForward(nn.Module):
@@ -122,16 +111,9 @@ class GLUFeedForward(nn.Module):
     ):
         super().__init__()
 
-        # TODO: Create first linear layer (d_model -> 2*d_ff)
-        # Note: We project to 2*d_ff because we'll split into two parts
-        # Hint: Use nn.Linear(d_model, 2 * d_ff)
-        self.linear1 = None  # STUDENT TODO
-
-        # TODO: Create second linear layer (d_ff -> d_model)
-        self.linear2 = None  # STUDENT TODO
-
-        # TODO: Get activation function for gating
-        self.activation = None  # STUDENT TODO
+        self.linear1 = nn.Linear(d_model, 2 * d_ff)
+        self.linear2 = nn.Linear(d_ff, d_model)
+        self.activation = get_activation(activation)
 
         self.dropout = nn.Dropout(dropout)
 
@@ -145,22 +127,11 @@ class GLUFeedForward(nn.Module):
         Returns:
             Output tensor of shape (batch_size, seq_len, d_model)
         """
-        # TODO: Apply first linear layer
-        x = None  # STUDENT TODO
-
-        # TODO: Split into two parts along the last dimension
-        # Hint: Use torch.chunk(x, 2, dim=-1)
-        x1, x2 = None, None  # STUDENT TODO
-
-        # TODO: Apply gating: x1 * activation(x2)
-        # Hint: Element-wise multiplication
-        x = None  # STUDENT TODO
-
-        # TODO: Apply dropout and second linear layer
-        x = None  # STUDENT TODO (dropout)
-        x = None  # STUDENT TODO (linear2)
-
-        return x
+        x = self.linear1(x)
+        x1, x2 = torch.chunk(x, 2, dim=-1)
+        x = x1 * self.activation(x2)
+        x = self.dropout(x)
+        return self.linear2(x)
 
 
 class MixtureOfExperts(nn.Module):
@@ -324,20 +295,23 @@ def create_ffn(
     Returns:
         Feed-forward network module
     """
-    # TODO: Create and return the appropriate FFN based on ffn_type
-    # Hint: Use if-elif-else or a dictionary
     if ffn_type == "standard":
-        return None  # STUDENT TODO
+        return PositionWiseFeedForward(d_model, d_ff, dropout=dropout, activation=activation)
     elif ffn_type == "glu":
-        return None  # STUDENT TODO
+        return GLUFeedForward(d_model, d_ff, dropout=dropout, activation="sigmoid")
     elif ffn_type == "swiglu":
-        # SwiGLU uses SiLU activation
-        return None  # STUDENT TODO
+        return GLUFeedForward(d_model, d_ff, dropout=dropout, activation="silu")
     elif ffn_type == "geglu":
-        # GeGLU uses GELU activation
-        return None  # STUDENT TODO
+        return GLUFeedForward(d_model, d_ff, dropout=dropout, activation="gelu")
     elif ffn_type == "moe":
-        return None  # STUDENT TODO
+        return MixtureOfExperts(
+            d_model,
+            d_ff,
+            num_experts=kwargs.get("num_experts", 8),
+            top_k=kwargs.get("top_k", 2),
+            dropout=dropout,
+            activation=activation,
+        )
     else:
         raise ValueError(f"Unknown FFN type: {ffn_type}")
 

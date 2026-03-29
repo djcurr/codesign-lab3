@@ -9,9 +9,6 @@ This module implements various activation functions used in transformer architec
 Students will implement these functions and understand their properties and trade-offs.
 """
 
-import math
-from typing import Callable
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -43,9 +40,7 @@ class ReLU(nn.Module):
         Returns:
             Output tensor of the same shape
         """
-        # TODO: Implement ReLU
-        # Hint: Use torch.relu(x) or F.relu(x) or torch.maximum(x, torch.zeros_like(x))
-        return None  # STUDENT TODO
+        return F.relu(x)
 
 
 class GELU(nn.Module):
@@ -85,12 +80,7 @@ class GELU(nn.Module):
         Returns:
             Output tensor of the same shape
         """
-        # TODO: Implement GELU
-        # Option 1: Use PyTorch's built-in F.gelu(x, approximate=self.approximate)
-        # Option 2: Implement the approximation formula:
-        #   0.5 * x * (1 + tanh(sqrt(2/π) * (x + 0.044715 * x^3)))
-        # Hint: sqrt(2/π) ≈ 0.7978845608
-        return None  # STUDENT TODO
+        return F.gelu(x, approximate=self.approximate)
 
 
 class SiLU(nn.Module):
@@ -122,10 +112,7 @@ class SiLU(nn.Module):
         Returns:
             Output tensor of the same shape
         """
-        # TODO: Implement SiLU
-        # Formula: x * sigmoid(x)
-        # Hint: Use torch.sigmoid(x) or F.silu(x)
-        return None  # STUDENT TODO
+        return F.silu(x)
 
 
 class GLU(nn.Module):
@@ -160,13 +147,8 @@ class GLU(nn.Module):
         Returns:
             Output tensor of shape (..., dim)
         """
-        # TODO: Split input into two halves along the last dimension
-        # Hint: Use torch.chunk(x, 2, dim=-1)
-        a, b = None, None  # STUDENT TODO
-
-        # TODO: Apply gating: a * sigmoid(b)
-        # Hint: Use torch.sigmoid(b)
-        return None  # STUDENT TODO
+        a, b = torch.chunk(x, 2, dim=-1)
+        return a * torch.sigmoid(b)
 
 
 # Activation function factory
@@ -183,14 +165,12 @@ def get_activation(name: str) -> nn.Module:
     Raises:
         ValueError: If activation name is not recognized
     """
-    # TODO: Return the appropriate activation function based on name
-    # Hint: Use a dictionary or if-elif-else
     activations = {
-        "relu": None,  # STUDENT TODO
-        "gelu": None,  # STUDENT TODO
-        "silu": None,  # STUDENT TODO
-        "swish": None,  # STUDENT TODO (same as silu)
-        "glu": None,  # STUDENT TODO
+        "relu": ReLU(),
+        "gelu": GELU(),
+        "silu": SiLU(),
+        "swish": SiLU(),
+        "glu": GLU(),
     }
 
     if name.lower() not in activations:
