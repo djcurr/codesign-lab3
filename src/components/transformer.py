@@ -215,6 +215,7 @@ class TransformerDecoderLayer(nn.Module):
         encoder_output: Optional[torch.Tensor] = None,
         self_attn_mask: Optional[torch.Tensor] = None,
         cross_attn_mask: Optional[torch.Tensor] = None,
+        rotary_emb=None,
     ) -> torch.Tensor:
         """
         Forward pass of decoder layer.
@@ -234,7 +235,13 @@ class TransformerDecoderLayer(nn.Module):
 
         if self.norm_position == "pre":
             normed = self.norm1(x)
-            attn_output, _ = self.self_attention(normed, normed, normed, mask=self_attn_mask)
+            attn_output, _ = self.self_attention(
+                normed,
+                normed,
+                normed,
+                mask=self_attn_mask,
+                rope=rotary_emb,
+            )
             x = x + self.dropout(attn_output)
 
             if self.use_cross_attention and encoder_output is not None:
@@ -252,7 +259,13 @@ class TransformerDecoderLayer(nn.Module):
             x = x + self.dropout(ffn_output)
 
         else:  # post-norm
-            attn_output, _ = self.self_attention(x, x, x, mask=self_attn_mask)
+            attn_output, _ = self.self_attention(
+                x,
+                x,
+                x,
+                mask=self_attn_mask,
+                rope=rotary_emb,
+            )
             x = self.norm1(x + self.dropout(attn_output))
 
             if self.use_cross_attention and encoder_output is not None:

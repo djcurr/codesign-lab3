@@ -147,6 +147,7 @@ class MultiHeadAttention(nn.Module):
         key: torch.Tensor,
         value: torch.Tensor,
         mask: Optional[torch.Tensor] = None,
+        rope=None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """
         Forward pass of multi-head attention.
@@ -164,6 +165,9 @@ class MultiHeadAttention(nn.Module):
         Q = self._split_heads(self.q_proj(query))
         K = self._split_heads(self.k_proj(key))
         V = self._split_heads(self.v_proj(value))
+
+        if rope is not None:
+            Q, K = rope(Q, K)
 
         attn_output, attention_weights = self.attention(Q, K, V, mask=mask)
         attn_output = self._combine_heads(attn_output)
@@ -276,6 +280,7 @@ class GroupedQueryAttention(nn.Module):
         key: torch.Tensor,
         value: torch.Tensor,
         mask: Optional[torch.Tensor] = None,
+        rope=None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """
         Forward pass of grouped query attention.
@@ -297,6 +302,9 @@ class GroupedQueryAttention(nn.Module):
         Q = self._split_heads(Q, self.num_heads)
         K = self._split_heads(K, self.num_kv_heads)
         V = self._split_heads(V, self.num_kv_heads)
+
+        if rope is not None:
+            Q, K = rope(Q, K)
 
         K = self._repeat_kv(K)
         V = self._repeat_kv(V)

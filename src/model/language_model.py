@@ -155,9 +155,10 @@ class TransformerLanguageModel(nn.Module):
             mask = causal_mask
 
         hidden_states = [] if return_hidden_states else None
+        rotary_emb = self.pos_encoding if self.config.pos_encoding_type == "rope" else None
 
         for layer in self.layers:
-            x = layer(x, self_attn_mask=mask)
+            x = layer(x, self_attn_mask=mask, rotary_emb=rotary_emb)
             if return_hidden_states:
                 hidden_states.append(x)
 
