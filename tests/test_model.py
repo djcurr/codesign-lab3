@@ -191,6 +191,36 @@ class TestTransformerLanguageModel:
 
     test_different_architectures = pytest.mark.stretch(test_different_architectures)
 
+    def test_moe_forward_with_aux_loss(self):
+        """Test MoE forward path and auxiliary loss."""
+        base_config = get_small_config()
+        config_moe = ModelConfig(
+            **{
+                **base_config.to_dict(),
+                "ffn_type": "moe",
+                "num_experts": 4,
+                "top_k_experts": 2,
+            }
+        )
+        model_moe = TransformerLanguageModel(config_moe)
+
+        batch_size, seq_len = 2, 10
+        input_ids = torch.randint(0, base_config.vocab_size, (batch_size, seq_len))
+
+        logits, hidden_states, aux_loss = model_moe(
+            input_ids,
+            return_hidden_states=True,
+            return_aux_loss=True,
+        )
+
+        assert logits.shape == (batch_size, seq_len, base_config.vocab_size)
+        assert len(hidden_states) == config_moe.num_layers
+        assert aux_loss.ndim == 0
+        assert torch.isfinite(aux_loss)
+        assert aux_loss.item() >= 0.0
+
+    test_moe_forward_with_aux_loss = pytest.mark.stretch(test_moe_forward_with_aux_loss)
+
 
 # Run tests
 if __name__ == "__main__":

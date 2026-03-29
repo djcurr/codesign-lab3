@@ -175,73 +175,66 @@ class MixtureOfExperts(nn.Module):
         self.num_experts = num_experts
         self.top_k = top_k
         self.d_model = d_model
+        self.num_experts = num_experts
 
-        # TODO: Create gating network (router)
-        # This is a simple linear layer that outputs logits for each expert
-        # Hint: Use nn.Linear(d_model, num_experts)
-        self.gate = None  # STUDENT TODO
+        self.gate = nn.Linear(d_model, num_experts)
 
-        # TODO: Create expert networks
-        # Each expert is a standard FFN
-        # Hint: Use nn.ModuleList with PositionWiseFeedForward for each expert
-        self.experts = None  # STUDENT TODO
+        self.experts = nn.ModuleList(
+            [
+                PositionWiseFeedForward(
+                    d_model=d_model,
+                    d_ff=d_ff,
+                    dropout=dropout,
+                    activation=activation,
+                )
+                for _ in range(num_experts)
+            ]
+        )
 
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        return_aux_loss: bool = False,
+    ):
         """
         Apply mixture of experts.
 
         Args:
             x: Input tensor of shape (batch_size, seq_len, d_model)
+            return_aux_loss: Whether to also return the load balancing loss
 
         Returns:
             Output tensor of shape (batch_size, seq_len, d_model)
         """
-        batch_size, seq_len, d_model = x.shape
+        _, _, _ = x.shape
 
-        # TODO: Compute gating scores
-        # Shape: (batch_size, seq_len, num_experts)
-        # Hint: Apply self.gate(x)
-        gate_logits = None  # STUDENT TODO
+        gate_logits = self.gate(x)
 
-        # TODO: Get top-k experts for each token
-        # Hint: Use torch.topk(gate_logits, self.top_k, dim=-1)
-        # This returns (values, indices) where:
-        #   values: top-k gate logits
-        #   indices: indices of top-k experts
-        gate_scores, expert_indices = None, None  # STUDENT TODO
+        gate_scores, expert_indices = torch.topk(
+            gate_logits,
+            self.top_k,
+            dim=-1,
+        )
 
-        # TODO: Apply softmax to gate scores to get routing probabilities
-        # Hint: Use F.softmax(gate_scores, dim=-1)
-        gate_probs = None  # STUDENT TODO
+        gate_probs = F.softmax(gate_scores, dim=-1)
 
         # Initialize output
         output = torch.zeros_like(x)
 
-        # TODO: Route to experts and combine outputs
-        # For each of the top-k experts:
-        #   1. Get the expert index
-        #   2. Apply the expert to the input
-        #   3. Weight by the gate probability
-        #   4. Add to output
-        #
-        # Hint: Loop over self.top_k
-        # For each k:
-        #   expert_idx = expert_indices[:, :, k]  # Shape: (batch, seq_len)
-        #   expert_prob = gate_probs[:, :, k:k+1]  # Shape: (batch, seq_len, 1)
-        #   Then apply the expert and weight by probability
-        #
-        # Note: This is a simplified implementation. In practice, you'd want to
-        # batch the expert computations for efficiency.
-
+        expert_outputs = [expert(x) for expert in self.experts]
         for k in range(self.top_k):
-            # STUDENT TODO: Implement expert routing
-            # Get expert indices for this k
-            # Apply corresponding experts
-            # Weight by gate probabilities
-            # Add to output
-            pass  # STUDENT TODO
+            expert_prob = gate_probs[:, :, k : k + 1]
+            selected_experts = expert_indices[:, :, k]
+
+            for expert_idx, expert_output in enumerate(expert_outputs):
+                mask = (selected_experts == expert_idx).unsqueeze(-1).to(x.dtype)
+                output = output + (expert_output * expert_prob * mask)
+
+        if return_aux_loss:
+            aux_loss = self.load_balancing_loss(gate_logits)
+            return output, aux_loss
 
         return output
 
@@ -258,16 +251,12 @@ class MixtureOfExperts(nn.Module):
         Returns:
             Scalar load balancing loss
         """
-        # TODO: Compute the fraction of tokens routed to each expert
-        # Hint: Use softmax on gate_logits, then average over batch and sequence
-        # Shape: (num_experts,)
-        expert_usage = None  # STUDENT TODO
+        expert_probs = F.softmax(gate_logits, dim=-1)
+        expert_usage = expert_probs.mean(dim=(0, 1))
 
-        # TODO: Compute coefficient of variation (CV) as load balancing loss
-        # CV = std / mean
-        # We want to minimize this to encourage uniform distribution
-        # Hint: Use torch.std() and torch.mean()
-        loss = None  # STUDENT TODO
+        usage_mean = torch.mean(expert_usage)
+        usage_std = torch.std(expert_usage, unbiased=False)
+        loss = usage_std / (usage_mean + 1e-8)
 
         return loss
 
@@ -308,7 +297,7 @@ def create_ffn(
             d_model,
             d_ff,
             num_experts=kwargs.get("num_experts", 8),
-            top_k=kwargs.get("top_k", 2),
+            top_k=kwargs.get("top_k_experts", kwargs.get("top_k", 2)),
             dropout=dropout,
             activation=activation,
         )

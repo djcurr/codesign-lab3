@@ -67,6 +67,8 @@ class TransformerEncoderLayer(nn.Module):
         attention_type: str = "mha",
         num_kv_heads: Optional[int] = None,
         ffn_type: str = "standard",
+        num_experts: int = 8,
+        top_k_experts: int = 2,
     ):
         super().__init__()
         self.d_model = d_model
@@ -81,7 +83,16 @@ class TransformerEncoderLayer(nn.Module):
         else:
             raise ValueError(f"Unknown attention_type: {attention_type}")
 
-        self.ffn = create_ffn(ffn_type, d_model, d_ff, dropout=dropout, activation=activation)
+        self.ffn_type = ffn_type
+        self.ffn = create_ffn(
+            ffn_type,
+            d_model,
+            d_ff,
+            dropout=dropout,
+            activation=activation,
+            num_experts=num_experts,
+            top_k_experts=top_k_experts,
+        )
 
         if norm_type == "layernorm":
             self.norm1 = LayerNorm(d_model)
@@ -170,6 +181,8 @@ class TransformerDecoderLayer(nn.Module):
         attention_type: str = "mha",
         num_kv_heads: Optional[int] = None,
         ffn_type: str = "standard",
+        num_experts: int = 8,
+        top_k_experts: int = 2,
         use_cross_attention: bool = False,
     ):
         super().__init__()
@@ -192,7 +205,16 @@ class TransformerDecoderLayer(nn.Module):
             elif attention_type == "gqa":
                 self.cross_attention = GroupedQueryAttention(d_model, num_heads, num_kv_heads, dropout=dropout)
 
-        self.ffn = create_ffn(ffn_type, d_model, d_ff, dropout=dropout, activation=activation)
+        self.ffn_type = ffn_type
+        self.ffn = create_ffn(
+            ffn_type,
+            d_model,
+            d_ff,
+            dropout=dropout,
+            activation=activation,
+            num_experts=num_experts,
+            top_k_experts=top_k_experts,
+        )
 
         if norm_type == "layernorm":
             self.norm1 = LayerNorm(d_model)
@@ -216,7 +238,8 @@ class TransformerDecoderLayer(nn.Module):
         self_attn_mask: Optional[torch.Tensor] = None,
         cross_attn_mask: Optional[torch.Tensor] = None,
         rotary_emb=None,
-    ) -> torch.Tensor:
+        return_aux_loss: bool = False,
+    ):
         """
         Forward pass of decoder layer.
 
@@ -232,6 +255,8 @@ class TransformerDecoderLayer(nn.Module):
         """
         if self_attn_mask is None:
             self_attn_mask = create_causal_mask(x.size(1), x.device)
+
+        aux_loss = x.new_zeros(())
 
         if self.norm_position == "pre":
             normed = self.norm1(x)
@@ -255,7 +280,10 @@ class TransformerDecoderLayer(nn.Module):
                 x = x + self.dropout(cross_attn_output)
 
             normed = self.norm3(x)
-            ffn_output = self.ffn(normed)
+            if return_aux_loss and self.ffn_type == "moe":
+                ffn_output, aux_loss = self.ffn(normed, return_aux_loss=True)
+            else:
+                ffn_output = self.ffn(normed)
             x = x + self.dropout(ffn_output)
 
         else:  # post-norm
@@ -277,8 +305,14 @@ class TransformerDecoderLayer(nn.Module):
                 )
                 x = self.norm2(x + self.dropout(cross_attn_output))
 
-            ffn_output = self.ffn(x)
+            if return_aux_loss and self.ffn_type == "moe":
+                ffn_output, aux_loss = self.ffn(x, return_aux_loss=True)
+            else:
+                ffn_output = self.ffn(x)
             x = self.norm3(x + self.dropout(ffn_output))
+
+        if return_aux_loss:
+            return x, aux_loss
 
         return x
 

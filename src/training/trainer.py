@@ -78,6 +78,9 @@ class Trainer:
         self.gradient_accumulation_steps = config.get(
             "gradient_accumulation_steps", 1
         )
+        self.model_config = config.get("model_config", {})
+        self.use_moe = self.model_config.get("ffn_type") == "moe"
+        self.moe_aux_loss_weight = config.get("moe_aux_loss_weight", 0.01)
 
         # Training state
         self.current_epoch = 0
@@ -120,17 +123,36 @@ class Trainer:
 
             if self.use_amp:
                 with autocast(device_type="cuda", enabled=True):
-                    logits, _ = self.model(input_ids, attention_mask=attention_mask)
-                    loss = self.loss_fn(logits, target_ids)
+                    if self.use_moe:
+                        logits, _, aux_loss = self.model(
+                            input_ids,
+                            attention_mask=attention_mask,
+                            return_aux_loss=True,
+                        )
+                    else:
+                        logits, _ = self.model(input_ids, attention_mask=attention_mask)
+                        aux_loss = None
+                    lm_loss = self.loss_fn(logits, target_ids)
+                    total_loss = lm_loss + self.moe_aux_loss_weight * aux_loss if self.use_moe else lm_loss
             else:
-                logits, _ = self.model(input_ids, attention_mask=attention_mask)
-                loss = self.loss_fn(logits, target_ids)
+                if self.use_moe:
+                    logits, _, aux_loss = self.model(
+                        input_ids,
+                        attention_mask=attention_mask,
+                        return_aux_loss=True,
+                    )
+                else:
+                    logits, _ = self.model(input_ids, attention_mask=attention_mask)
+                    aux_loss = None
+                lm_loss = self.loss_fn(logits, target_ids)
+                total_loss = lm_loss + self.moe_aux_loss_weight * aux_loss if self.use_moe else lm_loss
 
             # STUDENT TODO (conceptual, not code): be able to explain why we keep
             # an unscaled copy for metrics, then divide before backward when using
             # gradient accumulation.
-            raw_loss = loss.detach()
-            loss = loss / self.gradient_accumulation_steps
+            raw_loss = lm_loss.detach()
+            raw_total_loss = total_loss.detach()
+            loss = total_loss / self.gradient_accumulation_steps
 
             if self.use_amp:
                 self.scaler.scale(loss).backward()
@@ -166,6 +188,9 @@ class Trainer:
                 raw_loss,
                 pad_token_id=self.config.get("pad_token_id", 0),
             )
+            if self.use_moe:
+                batch_metrics["moe_aux_loss"] = aux_loss.detach().item()
+                batch_metrics["total_loss"] = raw_total_loss.item()
             metrics_tracker.update(**batch_metrics)
             pbar.set_postfix(
                 loss=f"{metrics_tracker.get('loss'):.4f}",
@@ -197,8 +222,18 @@ class Trainer:
                 target_ids = target_ids.to(self.device)
                 attention_mask = attention_mask.to(self.device)
 
-                logits, _ = self.model(input_ids, attention_mask=attention_mask)
+                if self.use_moe:
+                    logits, _, aux_loss = self.model(
+                        input_ids,
+                        attention_mask=attention_mask,
+                        return_aux_loss=True,
+                    )
+                else:
+                    logits, _ = self.model(input_ids, attention_mask=attention_mask)
+                    aux_loss = None
+
                 loss = self.loss_fn(logits, target_ids)
+                total_loss = loss + self.moe_aux_loss_weight * aux_loss if self.use_moe else loss
 
                 batch_metrics = compute_all_metrics(
                     logits,
@@ -206,6 +241,9 @@ class Trainer:
                     loss,
                     pad_token_id=self.config.get("pad_token_id", 0),
                 )
+                if self.use_moe:
+                    batch_metrics["moe_aux_loss"] = aux_loss.item()
+                    batch_metrics["total_loss"] = total_loss.item()
                 metrics_tracker.update(**batch_metrics)
                 pbar.set_postfix(loss=f"{metrics_tracker.get('loss'):.4f}")
 

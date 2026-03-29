@@ -84,6 +84,8 @@ class TransformerLanguageModel(nn.Module):
                     attention_type=config.attention_type,
                     num_kv_heads=config.num_kv_heads,
                     ffn_type=config.ffn_type,
+                    num_experts=config.num_experts,
+                    top_k_experts=config.top_k_experts,
                 )
                 for _ in range(config.num_layers)
             ]
@@ -123,7 +125,8 @@ class TransformerLanguageModel(nn.Module):
         input_ids: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         return_hidden_states: bool = False,
-    ) -> Tuple[torch.Tensor, Optional[list]]:
+        return_aux_loss: bool = False,
+    ):
         """
         Forward pass of the language model.
 
@@ -132,6 +135,7 @@ class TransformerLanguageModel(nn.Module):
             attention_mask: Optional attention mask of shape (batch_size, seq_len)
                            1 for tokens to attend to, 0 for padding tokens
             return_hidden_states: Whether to return hidden states from all layers
+            return_aux_loss: Whether to also return aggregated MoE auxiliary loss
 
         Returns:
             logits: Output logits of shape (batch_size, seq_len, vocab_size)
@@ -156,14 +160,31 @@ class TransformerLanguageModel(nn.Module):
 
         hidden_states = [] if return_hidden_states else None
         rotary_emb = self.pos_encoding if self.config.pos_encoding_type == "rope" else None
+        moe_aux_losses = []
 
         for layer in self.layers:
-            x = layer(x, self_attn_mask=mask, rotary_emb=rotary_emb)
+            if return_aux_loss:
+                x, layer_aux_loss = layer(
+                    x,
+                    self_attn_mask=mask,
+                    rotary_emb=rotary_emb,
+                    return_aux_loss=True,
+                )
+                moe_aux_losses.append(layer_aux_loss)
+            else:
+                x = layer(x, self_attn_mask=mask, rotary_emb=rotary_emb)
             if return_hidden_states:
                 hidden_states.append(x)
 
         x = self.final_norm(x)
         logits = self.lm_head(x)
+
+        if return_aux_loss:
+            if moe_aux_losses:
+                aux_loss = torch.stack(moe_aux_losses).mean()
+            else:
+                aux_loss = logits.new_zeros(())
+            return logits, hidden_states, aux_loss
 
         return logits, hidden_states
 

@@ -109,6 +109,7 @@ def main():
     parser.add_argument("--learning_rate", type=float, help="Override learning rate")
     parser.add_argument("--num_epochs", type=int, help="Override number of epochs")
     parser.add_argument("--checkpoint_dir", type=str, help="Override checkpoint directory")
+    parser.add_argument("--moe_aux_loss_weight", type=float, help="Override MoE auxiliary loss weight")
     parser.add_argument("--seed", type=int, help="Random seed for reproducible training")
     parser.add_argument("--resume_from", type=str, help="Resume training from checkpoint")
     parser.add_argument(
@@ -154,6 +155,8 @@ def main():
         config["training"]["num_epochs"] = args.num_epochs
     if args.checkpoint_dir:
         config["training"]["checkpoint_dir"] = args.checkpoint_dir
+    if args.moe_aux_loss_weight is not None:
+        config["training"]["moe_aux_loss_weight"] = args.moe_aux_loss_weight
     if args.seed is not None:
         config["training"]["seed"] = args.seed
     if args.bucketed:
@@ -197,6 +200,8 @@ def main():
         norm_position=config["model"].get("norm_position", "pre"),
         ffn_type=config["model"].get("ffn_type", "standard"),
         activation=config["model"].get("activation", "gelu"),
+        num_experts=config["model"].get("num_experts", 8),
+        top_k_experts=config["model"].get("top_k_experts", 2),
         pad_token_id=tokenizer.pad_token_id,
         bos_token_id=tokenizer.bos_token_id,
         eos_token_id=tokenizer.eos_token_id,
@@ -261,6 +266,7 @@ def main():
         "warmup_steps": config["training"]["warmup_steps"],
         "total_steps": len(train_dataloader) * config["training"]["num_epochs"],
         "pad_token_id": tokenizer.pad_token_id,
+        "moe_aux_loss_weight": config["training"].get("moe_aux_loss_weight", 0.01),
         "model_config": model_config.to_dict(),
     }
 
