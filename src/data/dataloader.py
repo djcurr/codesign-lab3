@@ -42,26 +42,22 @@ def collate_fn(
         - target_ids: Padded target sequences of shape (batch_size, max_seq_len)
         - attention_mask: Mask of shape (batch_size, max_seq_len) with 1 for real tokens, 0 for padding
     """
-    # TODO: Separate inputs and targets
-    # STUDENT TODO: Extract input_ids and target_ids from batch
     input_ids = [item[0] for item in batch]
     target_ids = [item[1] for item in batch]
 
-    # TODO: Pad sequences to the same length
-    # Hint: Use pad_sequence from torch.nn.utils.rnn
-    # pad_sequence expects a list of tensors and returns a padded tensor
-    # Set batch_first=True to get shape (batch_size, seq_len)
-    # STUDENT TODO: Pad input_ids
-    input_ids_padded = None  # STUDENT TODO
+    input_ids_padded = pad_sequence(
+        input_ids,
+        batch_first=True,
+        padding_value=pad_token_id,
+    )
 
-    # STUDENT TODO: Pad target_ids
-    target_ids_padded = None  # STUDENT TODO
+    target_ids_padded = pad_sequence(
+        target_ids,
+        batch_first=True,
+        padding_value=pad_token_id,
+    )
 
-    # TODO: Create attention mask
-    # 1 for real tokens, 0 for padding
-    # STUDENT TODO: Create mask where padding positions are 0
-    # Hint: (input_ids_padded != pad_token_id).long()
-    attention_mask = None  # STUDENT TODO
+    attention_mask = (input_ids_padded != pad_token_id).long()
 
     return input_ids_padded, target_ids_padded, attention_mask
 
@@ -88,13 +84,16 @@ def create_dataloader(
     Returns:
         DataLoader instance
     """
-    # TODO: Create collate function with the specified pad_token_id
-    # Hint: Use lambda to create a partial function
     collate = lambda batch: collate_fn(batch, pad_token_id=pad_token_id)
 
-    # TODO: Create DataLoader
-    # STUDENT TODO: Create DataLoader with appropriate parameters
-    dataloader = None  # STUDENT TODO
+    dataloader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=shuffle,
+        num_workers=num_workers,
+        collate_fn=collate,
+        pin_memory=pin_memory,
+    )
 
     return dataloader
 
