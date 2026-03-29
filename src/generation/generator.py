@@ -62,29 +62,25 @@ class TextGenerator:
         Returns:
             List of generated text strings
         """
-        # TODO: Encode prompt
-        # STUDENT TODO: Use tokenizer to encode prompt
-        input_ids = None  # STUDENT TODO: self.tokenizer.encode(prompt, add_special_tokens=True)
+        input_ids = self.tokenizer.encode(prompt, add_special_tokens=True)
 
-        # TODO: Convert to tensor and move to device
-        # STUDENT TODO: Create tensor and move to device
-        input_ids = None  # STUDENT TODO: torch.tensor([input_ids], device=self.device)
+        input_ids = torch.tensor([input_ids], device=self.device)
 
-        # TODO: Repeat for multiple sequences
         if num_return_sequences > 1:
-            # STUDENT TODO: Repeat input_ids for num_return_sequences
-            # Hint: input_ids.repeat(num_return_sequences, 1)
-            input_ids = None  # STUDENT TODO
+            input_ids = input_ids.repeat(num_return_sequences, 1)
 
-        # TODO: Generate tokens
-        # STUDENT TODO: Call _generate_tokens
-        generated_ids = None  # STUDENT TODO
+        generated_ids = self._generate_tokens(
+            input_ids,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            top_k=top_k,
+            top_p=top_p,
+            do_sample=do_sample,
+        )
 
-        # TODO: Decode generated sequences
         generated_texts = []
         for ids in generated_ids:
-            # STUDENT TODO: Decode token IDs to text
-            text = None  # STUDENT TODO: self.tokenizer.decode(ids.tolist(), skip_special_tokens=True)
+            text = self.tokenizer.decode(ids.tolist(), skip_special_tokens=True)
             generated_texts.append(text)
 
         return generated_texts
@@ -115,44 +111,26 @@ class TextGenerator:
         generated = input_ids
 
         for _ in range(max_new_tokens):
-            # TODO: Get logits for next token
-            # STUDENT TODO: Forward pass through model
-            # Note: Only need logits for the last position
-            logits, _ = None, None  # STUDENT TODO: self.model(generated)
-            logits = None  # STUDENT TODO: logits[:, -1, :] (select last position)
+            logits, _ = self.model(generated)
+            logits = logits[:, -1, :]
 
-            # TODO: Apply temperature
-            # STUDENT TODO: Divide logits by temperature
             if temperature != 1.0:
-                logits = None  # STUDENT TODO
+                logits = logits / temperature
 
-            # TODO: Apply top-k filtering
             if top_k is not None:
-                # STUDENT TODO: Keep only top-k logits, set others to -inf
                 logits = self._top_k_filtering(logits, top_k)
 
-            # TODO: Apply top-p filtering
             if top_p is not None:
-                # STUDENT TODO: Keep only top-p probability mass
                 logits = self._top_p_filtering(logits, top_p)
 
-            # TODO: Sample or select next token
             if do_sample:
-                # STUDENT TODO: Sample from distribution
-                # Hint: F.softmax(logits, dim=-1) then torch.multinomial
-                probs = None  # STUDENT TODO
-                next_token = None  # STUDENT TODO
+                probs = F.softmax(logits, dim=-1)
+                next_token = torch.multinomial(probs, num_samples=1).squeeze(-1)
             else:
-                # STUDENT TODO: Greedy decoding - take argmax
-                next_token = None  # STUDENT TODO
+                next_token = torch.argmax(logits, dim=-1)
 
-            # TODO: Append next token to generated sequence
-            # STUDENT TODO: Concatenate next_token to generated
-            # Hint: torch.cat([generated, next_token.unsqueeze(-1)], dim=-1)
-            generated = None  # STUDENT TODO
+            generated = torch.cat([generated, next_token.unsqueeze(-1)], dim=-1)
 
-            # TODO: Check for EOS token
-            # If all sequences have generated EOS, stop
             if (next_token == self.tokenizer.eos_token_id).all():
                 break
 
@@ -169,17 +147,11 @@ class TextGenerator:
         Returns:
             Filtered logits with non-top-k tokens set to -inf
         """
-        # TODO: Get top-k values and indices
-        # STUDENT TODO: Use torch.topk to get top-k values
-        top_k_values, top_k_indices = None, None  # STUDENT TODO
+        top_k = min(top_k, logits.size(-1))
+        top_k_values, top_k_indices = torch.topk(logits, top_k, dim=-1)
 
-        # TODO: Create mask for top-k tokens
-        # STUDENT TODO: Set all logits to -inf, then restore top-k values
-        # Hint: Create tensor of -inf, then scatter top-k values
         filtered_logits = torch.full_like(logits, float("-inf"))
-        # STUDENT TODO: Use scatter_ to restore top-k values
-        # Hint: filtered_logits.scatter_(dim=-1, index=top_k_indices, src=top_k_values)
-        pass  # STUDENT TODO
+        filtered_logits.scatter_(dim=-1, index=top_k_indices, src=top_k_values)
 
         return filtered_logits
 
@@ -196,30 +168,19 @@ class TextGenerator:
         Returns:
             Filtered logits
         """
-        # TODO: Sort logits in descending order
-        # STUDENT TODO: Sort logits and get indices
-        sorted_logits, sorted_indices = None, None  # STUDENT TODO: torch.sort(logits, descending=True, dim=-1)
+        sorted_logits, sorted_indices = torch.sort(logits, descending=True, dim=-1)
 
-        # TODO: Compute cumulative probabilities
-        # STUDENT TODO: Apply softmax and compute cumsum
-        sorted_probs = None  # STUDENT TODO: F.softmax(sorted_logits, dim=-1)
-        cumulative_probs = None  # STUDENT TODO: torch.cumsum(sorted_probs, dim=-1)
+        sorted_probs = F.softmax(sorted_logits, dim=-1)
+        cumulative_probs = torch.cumsum(sorted_probs, dim=-1)
 
-        # TODO: Find tokens to remove (cumulative prob > top_p)
-        # STUDENT TODO: Create mask for tokens to remove
-        # Shift right to keep at least one token
         sorted_indices_to_remove = cumulative_probs > top_p
-        # STUDENT TODO: Shift mask to the right to keep first token above threshold
-        # Hint: sorted_indices_to_remove[..., 1:] = sorted_indices_to_remove[..., :-1].clone()
-        # Hint: sorted_indices_to_remove[..., 0] = False
-        pass  # STUDENT TODO
+        sorted_indices_to_remove[..., 1:] = sorted_indices_to_remove[..., :-1].clone()
+        sorted_indices_to_remove[..., 0] = False
 
-        # TODO: Set removed tokens to -inf
-        # STUDENT TODO: Scatter -inf values back to original positions
-        # Hint: Create filtered_logits, then use scatter_ with sorted_indices
         filtered_logits = logits.clone()
-        # STUDENT TODO: Implement scattering
-        pass  # STUDENT TODO
+        indices_to_remove = torch.zeros_like(logits, dtype=torch.bool)
+        indices_to_remove.scatter_(dim=-1, index=sorted_indices, src=sorted_indices_to_remove)
+        filtered_logits = filtered_logits.masked_fill(indices_to_remove, float("-inf"))
 
         return filtered_logits
 
@@ -240,14 +201,9 @@ class TextGenerator:
         Returns:
             List of generated texts
         """
-        # TODO: Generate for each prompt
-        # STUDENT TODO: Loop through prompts and generate
-        # Note: This is a simple implementation. For efficiency, you'd want to
-        # batch the prompts together, but that requires padding handling.
         results = []
         for prompt in prompts:
-            # STUDENT TODO: Generate for this prompt
-            generated = None  # STUDENT TODO: self.generate(prompt, max_new_tokens, **kwargs)
+            generated = self.generate(prompt, max_new_tokens=max_new_tokens, **kwargs)
             results.extend(generated)
 
         return results
