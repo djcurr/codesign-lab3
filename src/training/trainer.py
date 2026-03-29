@@ -269,7 +269,7 @@ class Trainer:
         if self.use_amp and "scaler_state_dict" in checkpoint:
             self.scaler.load_state_dict(checkpoint["scaler_state_dict"])
 
-        self.current_epoch = checkpoint["epoch"]
+        self.current_epoch = checkpoint["epoch"] + 1
         self.global_step = checkpoint["global_step"]
         self.best_val_loss = checkpoint["best_val_loss"]
 
