@@ -1,0 +1,146 @@
+{
+  "prompt": "Once upon a time,",
+  "hardware": {
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce RTX 3080",
+    "gpu_memory_gb": 10.36
+  },
+  "formats": {
+    "fp32": {
+      "format": "fp32",
+      "run_device": "cuda",
+      "avg_forward_latency_ms": 6.644,
+      "model_state_size_mb": 23.078,
+      "peak_memory_mb": 101.947,
+      "top5_next_tokens": [
+        {
+          "token_id": 400,
+          "token": " there",
+          "prob": 0.5997921824455261
+        },
+        {
+          "token_id": 444,
+          "token": " upon",
+          "prob": 0.2592061161994934
+        },
+        {
+          "token_id": 15,
+          "token": ",",
+          "prob": 0.03990175202488899
+        },
+        {
+          "token_id": 262,
+          "token": " a",
+          "prob": 0.029452698305249214
+        },
+        {
+          "token_id": 320,
+          "token": " in",
+          "prob": 0.013726656325161457
+        }
+      ]
+    },
+    "fp16": {
+      "format": "fp16",
+      "run_device": "cuda",
+      "avg_forward_latency_ms": 6.219,
+      "model_state_size_mb": 11.55,
+      "peak_memory_mb": 128.902,
+      "top5_next_tokens": [
+        {
+          "token_id": 400,
+          "token": " there",
+          "prob": 0.6005859375
+        },
+        {
+          "token_id": 444,
+          "token": " upon",
+          "prob": 0.25830078125
+        },
+        {
+          "token_id": 15,
+          "token": ",",
+          "prob": 0.0399169921875
+        },
+        {
+          "token_id": 262,
+          "token": " a",
+          "prob": 0.029541015625
+        },
+        {
+          "token_id": 320,
+          "token": " in",
+          "prob": 0.01374053955078125
+        }
+      ]
+    },
+    "bf16": {
+      "format": "bf16",
+      "run_device": "cuda",
+      "avg_forward_latency_ms": 6.197,
+      "model_state_size_mb": 11.55,
+      "peak_memory_mb": 140.386,
+      "top5_next_tokens": [
+        {
+          "token_id": 400,
+          "token": " there",
+          "prob": 0.59375
+        },
+        {
+          "token_id": 444,
+          "token": " upon",
+          "prob": 0.263671875
+        },
+        {
+          "token_id": 15,
+          "token": ",",
+          "prob": 0.040283203125
+        },
+        {
+          "token_id": 262,
+          "token": " a",
+          "prob": 0.029541015625
+        },
+        {
+          "token_id": 320,
+          "token": " in",
+          "prob": 0.01397705078125
+        }
+      ]
+    },
+    "int8": {
+      "format": "int8",
+      "run_device": "cpu",
+      "avg_forward_latency_ms": 6.023,
+      "model_state_size_mb": 13.845,
+      "peak_memory_mb": null,
+      "top5_next_tokens": [
+        {
+          "token_id": 400,
+          "token": " there",
+          "prob": 0.5470375418663025
+        },
+        {
+          "token_id": 444,
+          "token": " upon",
+          "prob": 0.33841460943222046
+        },
+        {
+          "token_id": 15,
+          "token": ",",
+          "prob": 0.03577284514904022
+        },
+        {
+          "token_id": 262,
+          "token": " a",
+          "prob": 0.019239310175180435
+        },
+        {
+          "token_id": 320,
+          "token": " in",
+          "prob": 0.010978000238537788
+        }
+      ]
+    }
+  }
+}

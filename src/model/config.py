@@ -30,7 +30,7 @@ class ModelConfig:
         dropout: Dropout probability
 
         # Component choices
-        attention_type: Type of attention ("mha" or "gqa")
+        attention_type: Type of attention ("mha", "gqa", "xsa", or "gqa_xsa")
         num_kv_heads: Number of key-value heads (for GQA, None means use num_heads)
         pos_encoding_type: Type of positional encoding ("sinusoidal", "rope", "learned")
         norm_type: Type of normalization ("layernorm" or "rmsnorm")
@@ -63,7 +63,7 @@ class ModelConfig:
     dropout: float = 0.1
 
     # Component choices
-    attention_type: str = "mha"  # "mha" or "gqa"
+    attention_type: str = "mha"  # "mha", "gqa", "xsa", or "gqa_xsa"
     num_kv_heads: Optional[int] = None  # For GQA, None means use num_heads
     pos_encoding_type: str = "sinusoidal"  # "sinusoidal", "rope", or "learned"
     norm_type: str = "layernorm"  # "layernorm" or "rmsnorm"
@@ -90,7 +90,7 @@ class ModelConfig:
             raise ValueError(f"d_model ({self.d_model}) must be divisible by num_heads ({self.num_heads})")
 
         # Validate GQA configuration
-        if self.attention_type == "gqa":
+        if self.attention_type in {"gqa", "gqa_xsa"}:
             if self.num_kv_heads is None:
                 self.num_kv_heads = self.num_heads // 2  # Default to half
             if self.num_heads % self.num_kv_heads != 0:
@@ -99,7 +99,7 @@ class ModelConfig:
                 )
 
         # Validate choices
-        valid_attention_types = ["mha", "gqa"]
+        valid_attention_types = ["mha", "gqa", "xsa", "gqa_xsa"]
         if self.attention_type not in valid_attention_types:
             raise ValueError(f"attention_type must be one of {valid_attention_types}")
 

@@ -8,6 +8,7 @@ Required baseline scope in this file:
 
 Optional extension in this file:
 4. Grouped Query Attention (GQA)
+5. Exclusive Self-Attention (XSA)
 """
 
 import math
@@ -176,6 +177,47 @@ class MultiHeadAttention(nn.Module):
         return output, attention_weights
 
 
+class ExclusiveSelfAttention(MultiHeadAttention):
+    """
+    OPTIONAL EXTENSION.
+
+    Multi-head causal Exclusive Self-Attention (XSA).
+
+    XSA starts from the standard multi-head attention output Y, then removes the
+    component of Y that lies along the normalized value direction:
+
+        Vn = normalize(V)
+        Z = Y - <Y, Vn> Vn
+
+    This keeps the same parameterization as MHA while changing the head-wise
+    attention output transformation.
+    """
+
+    def forward(
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        value: torch.Tensor,
+        mask: Optional[torch.Tensor] = None,
+        rope=None,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        Q = self._split_heads(self.q_proj(query))
+        K = self._split_heads(self.k_proj(key))
+        V = self._split_heads(self.v_proj(value))
+
+        if rope is not None:
+            Q, K = rope(Q, K)
+
+        attn_output, attention_weights = self.attention(Q, K, V, mask=mask)
+
+        Vn = F.normalize(V, dim=-1)
+        attn_output = attn_output - (attn_output * Vn).sum(dim=-1, keepdim=True) * Vn
+
+        attn_output = self._combine_heads(attn_output)
+        output = self.out_proj(attn_output)
+        return output, attention_weights
+
+
 class GroupedQueryAttention(nn.Module):
     """
     OPTIONAL EXTENSION.
@@ -313,6 +355,49 @@ class GroupedQueryAttention(nn.Module):
         attn_output = self._combine_heads(attn_output)
         output = self.out_proj(attn_output)
 
+        return output, attention_weights
+
+
+class ExclusiveGroupedQueryAttention(GroupedQueryAttention):
+    """
+    OPTIONAL EXTENSION.
+
+    GQA-backed Exclusive Self-Attention.
+
+    This combines grouped query attention with the XSA projection-removal step
+    after the attention output is computed. The exclusive step is applied in the
+    repeated query-head-aligned value space.
+    """
+
+    def forward(
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        value: torch.Tensor,
+        mask: Optional[torch.Tensor] = None,
+        rope=None,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        Q = self.q_proj(query)
+        K = self.k_proj(key)
+        V = self.v_proj(value)
+
+        Q = self._split_heads(Q, self.num_heads)
+        K = self._split_heads(K, self.num_kv_heads)
+        V = self._split_heads(V, self.num_kv_heads)
+
+        if rope is not None:
+            Q, K = rope(Q, K)
+
+        K = self._repeat_kv(K)
+        V = self._repeat_kv(V)
+
+        attn_output, attention_weights = self.attention(Q, K, V, mask=mask)
+
+        Vn = F.normalize(V, dim=-1)
+        attn_output = attn_output - (attn_output * Vn).sum(dim=-1, keepdim=True) * Vn
+
+        attn_output = self._combine_heads(attn_output)
+        output = self.out_proj(attn_output)
         return output, attention_weights
 
 

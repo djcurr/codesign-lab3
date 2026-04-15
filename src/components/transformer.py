@@ -17,7 +17,13 @@ from typing import Optional
 import torch
 import torch.nn as nn
 
-from .attention import MultiHeadAttention, GroupedQueryAttention, create_causal_mask
+from .attention import (
+    ExclusiveGroupedQueryAttention,
+    ExclusiveSelfAttention,
+    GroupedQueryAttention,
+    MultiHeadAttention,
+    create_causal_mask,
+)
 from .feedforward import create_ffn
 from .normalization import LayerNorm, RMSNorm
 
@@ -50,7 +56,7 @@ class TransformerEncoderLayer(nn.Module):
         activation: Activation function for FFN
         norm_type: Type of normalization ("layernorm" or "rmsnorm")
         norm_position: Position of normalization ("pre" or "post")
-        attention_type: Type of attention ("mha" or "gqa")
+        attention_type: Type of attention ("mha", "gqa", "xsa", or "gqa_xsa")
         num_kv_heads: Number of key-value heads (for GQA)
         ffn_type: Type of feed-forward network
     """
@@ -76,10 +82,16 @@ class TransformerEncoderLayer(nn.Module):
 
         if attention_type == "mha":
             self.attention = MultiHeadAttention(d_model, num_heads, dropout=dropout)
+        elif attention_type == "xsa":
+            self.attention = ExclusiveSelfAttention(d_model, num_heads, dropout=dropout)
         elif attention_type == "gqa":
             if num_kv_heads is None:
                 num_kv_heads = num_heads // 2  # Default to half
             self.attention = GroupedQueryAttention(d_model, num_heads, num_kv_heads, dropout=dropout)
+        elif attention_type == "gqa_xsa":
+            if num_kv_heads is None:
+                num_kv_heads = num_heads // 2
+            self.attention = ExclusiveGroupedQueryAttention(d_model, num_heads, num_kv_heads, dropout=dropout)
         else:
             raise ValueError(f"Unknown attention_type: {attention_type}")
 
@@ -163,7 +175,7 @@ class TransformerDecoderLayer(nn.Module):
         activation: Activation function for FFN
         norm_type: Type of normalization
         norm_position: Position of normalization ("pre" or "post")
-        attention_type: Type of attention ("mha" or "gqa")
+        attention_type: Type of attention ("mha", "gqa", "xsa", or "gqa_xsa")
         num_kv_heads: Number of key-value heads (for GQA)
         ffn_type: Type of feed-forward network
         use_cross_attention: Whether to include cross-attention (for encoder-decoder)
@@ -192,17 +204,23 @@ class TransformerDecoderLayer(nn.Module):
 
         if attention_type == "mha":
             self.self_attention = MultiHeadAttention(d_model, num_heads, dropout=dropout)
+        elif attention_type == "xsa":
+            self.self_attention = ExclusiveSelfAttention(d_model, num_heads, dropout=dropout)
         elif attention_type == "gqa":
             if num_kv_heads is None:
                 num_kv_heads = num_heads // 2
             self.self_attention = GroupedQueryAttention(d_model, num_heads, num_kv_heads, dropout=dropout)
+        elif attention_type == "gqa_xsa":
+            if num_kv_heads is None:
+                num_kv_heads = num_heads // 2
+            self.self_attention = ExclusiveGroupedQueryAttention(d_model, num_heads, num_kv_heads, dropout=dropout)
         else:
             raise ValueError(f"Unknown attention_type: {attention_type}")
 
         if use_cross_attention:
-            if attention_type == "mha":
+            if attention_type in {"mha", "xsa"}:
                 self.cross_attention = MultiHeadAttention(d_model, num_heads, dropout=dropout)
-            elif attention_type == "gqa":
+            elif attention_type in {"gqa", "gqa_xsa"}:
                 self.cross_attention = GroupedQueryAttention(d_model, num_heads, num_kv_heads, dropout=dropout)
 
         self.ffn_type = ffn_type
